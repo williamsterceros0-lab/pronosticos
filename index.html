@@ -36,7 +36,8 @@ const pct=x=>Math.round(x*100)+'%';
 async function load(){
 const me=++run,path=$('lg').value,now=Date.now(),day=864e5,urls=[];
 games=[];$('list').innerHTML='';$('msg').textContent='Cargando partidos…';
-for(let s=-180;s<15;s+=30)urls.push(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?limit=500&dates=${ymd(new Date(now+s*day))}-${ymd(new Date(now+Math.min(s+29,14)*day))}`);
+const months=new Set();for(let s=-180;s<=14;s++)months.add(ymd(new Date(now+s*day)).slice(0,6));
+for(const m of months)urls.push(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?limit=500&dates=${m}`);
 const res=await Promise.allSettled(urls.map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()})));
 if(me!==run)return;
 const seen={};let fail=0;
@@ -55,7 +56,7 @@ for(const g of games){if(!g.done)continue;N++;H+=g.x;A+=g.y;
 for(const[n,f,c]of[[g.h,g.x,g.y],[g.a,g.y,g.x]]){const t=T[n]||={j:0,f:0,c:0};t.j++;t.f+=f;t.c+=c}}
 if(!N){$('list').innerHTML='<article>No hay resultados recientes para calcular.</article>';return}
 H/=N;A/=N;const m=(H+A)/2||1,str=(t,k)=>(t[k]+5*m)/((t.j+5)*m);
-const out=games.filter(g=>g.pre&&T[g.h]&&T[g.a]).map(g=>{
+const out=games.filter(g=>g.pre&&g.d<Date.now()+14*864e5&&T[g.h]&&T[g.a]).map(g=>{
 const h=T[g.h],a=T[g.a],x=H*str(h,'f')*str(a,'c'),y=A*str(a,'f')*str(h,'c');let w=0,d=0,l=0,extra;
 if(nba){w=1/(1+Math.exp(-(x-y)/6.6));l=1-w;extra=`Marcador esperado ${Math.round(x)} - ${Math.round(y)}`}
 else{const P=k=>{const r=[Math.exp(-k)];for(let i=1;i<11;i++)r[i]=r[i-1]*k/i;return r},q=P(y);let u=0,best=0,sc;
