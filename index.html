@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pronósticos</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3ef;--card:#fff;--ink:#132a20;--mut:#587066;--acc:#0f7a4f;--l:#cbd8d0}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c16;--card:#182a21;--ink:#e6f0ea;--mut:#9ab3a7;--acc:#35b67d;--l:#2e473a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}h1{margin:0 0 10px;font-size:1.5rem}
+select,button{font:inherit;width:100%;box-sizing:border-box;padding:11px;margin-bottom:8px;border:1px solid var(--l);border-radius:8px;background:var(--card);color:var(--ink)}
+article{background:var(--card);border-radius:12px;padding:14px;margin-bottom:10px}
+small{color:var(--mut)}p{margin:5px 0}b{color:var(--acc)}meter{width:100%}
+</style></head><body><main>
+<h1>Pronósticos</h1>
+<select id="lg">
+<option value="soccer/eng.1">Inglaterra: Premier League</option>
+<option value="soccer/esp.1">España: La Liga</option>
+<option value="soccer/ita.1">Italia: Serie A</option>
+<option value="soccer/ger.1">Alemania: Bundesliga</option>
+<option value="soccer/fra.1">Francia: Ligue 1</option>
+<option value="soccer/uefa.champions">Champions League</option>
+<option value="soccer/conmebol.libertadores">Copa Libertadores</option>
+<option value="soccer/bol.1">Bolivia: División Profesional</option>
+<option value="soccer/arg.1">Argentina: Liga Profesional</option>
+<option value="basketball/nba">Básquet: NBA</option>
+</select>
+<select id="ord"><option value="p">Primero los más probables</option><option value="t">Ordenar por fecha</option></select>
+<button id="up">Actualizar</button>
+<p id="msg" role="status"></p><div id="list"></div>
+<small>Estimaciones a partir de resultados pasados. No consideran lesiones ni alineaciones y no garantizan aciertos.</small>
+</main><script>
+const $=i=>document.getElementById(i);let games=[],run=0;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const ymd=d=>d.toISOString().slice(0,10).replace(/-/g,'');
+const pct=x=>Math.round(x*100)+'%';
+async function load(){
+const me=++run,path=$('lg').value,now=Date.now(),day=864e5,urls=[];
+games=[];$('list').innerHTML='';$('msg').textContent='Cargando partidos…';
+for(let s=-180;s<15;s+=30)urls.push(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?limit=500&dates=${ymd(new Date(now+s*day))}-${ymd(new Date(now+Math.min(s+29,14)*day))}`);
+const res=await Promise.allSettled(urls.map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()})));
+if(me!==run)return;
+const seen={};let fail=0;
+for(const r of res){if(r.status!=='fulfilled'){fail++;continue}
+for(const e of r.value.events||[]){
+if(path==='basketball/nba'&&e.season?.type===1)continue;
+const c=e.competitions?.[0],h=c?.competitors.find(x=>x.homeAway==='home'),a=c?.competitors.find(x=>x.homeAway==='away');
+if(!h||!a)continue;const st=(c.status||e.status).type;
+seen[e.id]={d:new Date(e.date),h:h.team.displayName,a:a.team.displayName,x:+h.score,y:+a.score,done:st.completed,pre:st.state==='pre'}}}
+games=Object.values(seen);
+$('msg').textContent=fail===res.length?'No se pudo conectar con la fuente de datos. Revisa tu internet y toca Actualizar.':(fail?'Faltan algunos datos; toca Actualizar. ':'')+'Actualizado: '+new Date().toLocaleString('es');
+show()}
+function show(){
+const T={};let H=0,A=0,N=0;const nba=$('lg').value==='basketball/nba';
+for(const g of games){if(!g.done)continue;N++;H+=g.x;A+=g.y;
+for(const[n,f,c]of[[g.h,g.x,g.y],[g.a,g.y,g.x]]){const t=T[n]||={j:0,f:0,c:0};t.j++;t.f+=f;t.c+=c}}
+if(!N){$('list').innerHTML='<article>No hay resultados recientes para calcular.</article>';return}
+H/=N;A/=N;const m=(H+A)/2||1,str=(t,k)=>(t[k]+5*m)/((t.j+5)*m);
+const out=games.filter(g=>g.pre&&T[g.h]&&T[g.a]).map(g=>{
+const h=T[g.h],a=T[g.a],x=H*str(h,'f')*str(a,'c'),y=A*str(a,'f')*str(h,'c');let w=0,d=0,l=0,extra;
+if(nba){w=1/(1+Math.exp(-(x-y)/6.6));l=1-w;extra=`Marcador esperado ${Math.round(x)} - ${Math.round(y)}`}
+else{const P=k=>{const r=[Math.exp(-k)];for(let i=1;i<11;i++)r[i]=r[i-1]*k/i;return r},q=P(y);let u=0,best=0,sc;
+P(x).forEach((pi,i)=>q.forEach((qj,j)=>{const v=pi*qj;i>j?w+=v:i<j?l+=v:d+=v;if(i+j<3)u+=v;if(v>best){best=v;sc=i+' - '+j}}));
+const t=w+d+l;w/=t;d/=t;l/=t;extra=`Marcador probable ${sc}. Más de 2.5 goles: ${pct(1-u/t)}`}
+const top=Math.max(w,d,l),pick=top===w?'Gana '+g.h:top===l?'Gana '+g.a:'Empate';
+return{g,w,d,l,top,pick,extra,n:Math.min(h.j,a.j)}});
+out.sort((p,q)=>$('ord').value==='p'?q.top-p.top:p.g.d-q.g.d);
+$('list').innerHTML=out.map(o=>`<article><small>${o.g.d.toLocaleString('es',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>
+<p>${esc(o.g.h)} vs ${esc(o.g.a)}</p><p><b>${esc(o.pick)}: ${pct(o.top)}</b></p><meter value="${o.top}"></meter>
+<p><small>Local ${pct(o.w)}${nba?'':', empate '+pct(o.d)}, visitante ${pct(o.l)}. ${o.extra}.${o.n<8?' Pocos datos, poca confianza.':''}</small></p></article>`).join('')||'<article>No hay partidos programados en los próximos 14 días. Prueba otra liga.</article>'}
+$('lg').onchange=$('up').onclick=load;$('ord').onchange=show;load();
+</script></body></html>
