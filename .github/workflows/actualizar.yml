@@ -1,0 +1,28 @@
+name: Actualizar pronosticos
+on:
+  schedule:
+    - cron: "0 11 * * *"   # 07:00 en Bolivia
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pandas scikit-learn joblib requests
+      - run: python predecir.py
+      - name: Guardar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "robot"
+          git config user.email "robot@users.noreply.github.com"
+          git add predicciones.json
+          git commit -m "Pronosticos actualizados" || exit 0
+          git push
+          gh api -X POST repos/$GITHUB_REPOSITORY/pages/builds
