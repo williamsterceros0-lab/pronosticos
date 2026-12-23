@@ -12,27 +12,29 @@ article{background:var(--card);border-radius:12px;padding:14px;margin-bottom:10p
 small{color:var(--mut)}p{margin:5px 0}b{color:var(--acc)}meter{width:100%}
 </style></head><body><main>
 <h1>Pronósticos</h1>
+<p><a href="ia.html">⭐ Ver pronósticos de la IA</a></p>
 <select id="lg">
 <option value="soccer/eng.1">Inglaterra: Premier League</option>
 <option value="soccer/esp.1">España: La Liga</option>
 <option value="soccer/ita.1">Italia: Serie A</option>
 <option value="soccer/ger.1">Alemania: Bundesliga</option>
 <option value="soccer/fra.1">Francia: Ligue 1</option>
-<option value="soccer/uefa.champions">Champions League</option>
-<option value="soccer/conmebol.libertadores">Copa Libertadores</option>
-<option value="soccer/bol.1">Bolivia: División Profesional</option>
-<option value="soccer/arg.1">Argentina: Liga Profesional</option>
-<option value="basketball/nba">Básquet: NBA</option>
 </select>
 <select id="ord"><option value="p">Primero los más probables</option><option value="t">Ordenar por fecha</option></select>
 <button id="up">Actualizar</button>
 <p id="msg" role="status"></p><div id="list"></div>
-<small>Estimaciones a partir de resultados pasados. No consideran lesiones ni alineaciones y no garantizan aciertos.</small>
+<small>Estimaciones a partir de resultados pasados. El porcentaje considera resultados (con más peso a los recientes), localía y descanso. Las bajas y alineaciones se muestran para tu criterio y no cambian el porcentaje. Nada garantiza aciertos.</small>
 </main><script>
 const $=i=>document.getElementById(i);let games=[],run=0;
 const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const ymd=d=>d.toISOString().slice(0,10).replace(/-/g,'');
 const pct=x=>Math.round(x*100)+'%';
+const xg={};
+function simulate(h,a,x,y){const N=1e4,draw=k=>{const L=Math.exp(-k);let n=0,p=Math.random();while(p>L){n++;p*=Math.random()}return n},c={};let w=0,e=0,o=0,z=0,v=0;
+for(let i=0;i<N;i++){const p=draw(x),q=draw(y);p>q?w++:p<q?v++:e++;if(p+q>1)o++;if(!p||!q)z++;const k=p+' - '+q;c[k]=(c[k]||0)+1}
+const top=Object.entries(c).sort((p,q)=>q[1]-p[1]).slice(0,3).map(([k,n])=>k+' ('+pct(n/N)+')').join(', ');
+const goals=[[h,draw(x)],[a,draw(y)]],ev=goals.flatMap(([t,n])=>Array.from({length:n},()=>[1+Math.floor(Math.random()*90),t])).sort((p,q)=>p[0]-q[0]);
+return`<p><b>Simulación de 10.000 partidos</b></p><p>Gana ${esc(h)} ${pct(w/N)}, empate ${pct(e/N)}, gana ${esc(a)} ${pct(v/N)}</p><p>Marcadores más repetidos: ${top}</p><p>Dos goles o más: ${pct(o/N)}. Algún equipo sin anotar: ${pct(z/N)}</p><p><b>Un partido posible (al azar)</b>: ${goals[0][1]} - ${goals[1][1]}</p>${ev.map(([m,t])=>`<p>Minuto ${m}: gol de ${esc(t)}</p>`).join('')}`}
 async function load(){
 const me=++run,path=$('lg').value,now=Date.now(),day=864e5,urls=[];
 games=[];$('list').innerHTML='';$('msg').textContent='Cargando partidos…';
@@ -46,27 +48,44 @@ for(const e of r.value.events||[]){
 if(path==='basketball/nba'&&e.season?.type===1)continue;
 const c=e.competitions?.[0],h=c?.competitors.find(x=>x.homeAway==='home'),a=c?.competitors.find(x=>x.homeAway==='away');
 if(!h||!a)continue;const st=(c.status||e.status).type;
-seen[e.id]={d:new Date(e.date),h:h.team.displayName,a:a.team.displayName,x:+h.score,y:+a.score,done:st.completed,pre:st.state==='pre'}}}
+seen[e.id]={id:e.id,d:new Date(e.date),h:h.team.displayName,a:a.team.displayName,x:+h.score,y:+a.score,done:st.completed,pre:st.state==='pre'}}}
 games=Object.values(seen);
 $('msg').textContent=fail===res.length?'No se pudo conectar con la fuente de datos. Revisa tu internet y toca Actualizar.':(fail?'Faltan algunos datos; toca Actualizar. ':'')+'Actualizado: '+new Date().toLocaleString('es');
 show()}
 function show(){
 const T={};let H=0,A=0,N=0;const nba=$('lg').value==='basketball/nba';
-for(const g of games){if(!g.done)continue;N++;H+=g.x;A+=g.y;
-for(const[n,f,c]of[[g.h,g.x,g.y],[g.a,g.y,g.x]]){const t=T[n]||={j:0,f:0,c:0};t.j++;t.f+=f;t.c+=c}}
+for(const g of games){if(!g.done)continue;const k=Math.pow(.5,(Date.now()-g.d)/(60*864e5));N+=k;H+=g.x*k;A+=g.y*k;
+for(const[n,f,c]of[[g.h,g.x,g.y],[g.a,g.y,g.x]]){const t=T[n]||={j:0,n:0,f:0,c:0};t.n++;t.j+=k;t.f+=f*k;t.c+=c*k}}
 if(!N){$('list').innerHTML='<article>No hay resultados recientes para calcular.</article>';return}
 H/=N;A/=N;const m=(H+A)/2||1,str=(t,k)=>(t[k]+5*m)/((t.j+5)*m);
 const out=games.filter(g=>g.pre&&g.d<Date.now()+14*864e5&&T[g.h]&&T[g.a]).map(g=>{
-const h=T[g.h],a=T[g.a],x=H*str(h,'f')*str(a,'c'),y=A*str(a,'f')*str(h,'c');let w=0,d=0,l=0,extra;
+const h=T[g.h],a=T[g.a],rh=rest(g.h,g.d),ra=rest(g.a,g.d),tired=r=>r<(nba?2:4);let x=H*str(h,'f')*str(a,'c'),y=A*str(a,'f')*str(h,'c');if(tired(rh))x=nba?x-2:x*.95;if(tired(ra))y=nba?y-2:y*.95;let w=0,d=0,l=0,extra;
 if(nba){w=1/(1+Math.exp(-(x-y)/6.6));l=1-w;extra=`Marcador esperado ${Math.round(x)} - ${Math.round(y)}`}
 else{const P=k=>{const r=[Math.exp(-k)];for(let i=1;i<11;i++)r[i]=r[i-1]*k/i;return r},q=P(y);let u=0,best=0,sc;
 P(x).forEach((pi,i)=>q.forEach((qj,j)=>{const v=pi*qj;i>j?w+=v:i<j?l+=v:d+=v;if(i+j<3)u+=v;if(v>best){best=v;sc=i+' - '+j}}));
 const t=w+d+l;w/=t;d/=t;l/=t;extra=`Marcador probable ${sc}. Más de 2.5 goles: ${pct(1-u/t)}`}
-const top=Math.max(w,d,l),pick=top===w?'Gana '+g.h:top===l?'Gana '+g.a:'Empate';
-return{g,w,d,l,top,pick,extra,n:Math.min(h.j,a.j)}});
+xg[g.id]=[x,y];const top=Math.max(w,d,l),pick=top===w?'Gana '+g.h:top===l?'Gana '+g.a:'Empate';
+return{g,w,d,l,top,pick,extra,n:Math.min(h.n,a.n),rh,ra}});
 out.sort((p,q)=>$('ord').value==='p'?q.top-p.top:p.g.d-q.g.d);
 $('list').innerHTML=out.map(o=>`<article><small>${o.g.d.toLocaleString('es',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>
 <p>${esc(o.g.h)} vs ${esc(o.g.a)}</p><p><b>${esc(o.pick)}: ${pct(o.top)}</b></p><meter value="${o.top}"></meter>
-<p><small>Local ${pct(o.w)}${nba?'':', empate '+pct(o.d)}, visitante ${pct(o.l)}. ${o.extra}.${o.n<8?' Pocos datos, poca confianza.':''}</small></p></article>`).join('')||'<article>No hay partidos programados en los próximos 14 días. Prueba otra liga.</article>'}
+<p><small>Local ${pct(o.w)}${nba?'':', empate '+pct(o.d)}, visitante ${pct(o.l)}. ${o.extra}.${o.n<8?' Pocos datos, poca confianza.':''}</small></p><button data-id="${o.g.id}">Ver análisis detallado</button><div></div></article>`).join('')||'<article>No hay partidos programados en los próximos 14 días. Prueba otra liga.</article>'}
+const past=(t,d)=>games.filter(g=>g.done&&g.d<d&&(g.h===t||g.a===t)).sort((p,q)=>q.d-p.d);
+function rest(t,d){const p=past(t,d)[0];return p?Math.round((d-p.d)/864e5):99}
+function form(t,d,home){const all=past(t,d),line=(L,title)=>{let w=0,e=0,p=0,f=0,c=0;for(const g of L){const me=g.h===t?g.x:g.y,op=g.h===t?g.y:g.x;me>op?w++:me<op?p++:e++;f+=me;c+=op}
+return L.length?`<p>${title}: ${w} ganados, ${e} empatados, ${p} perdidos. Promedio ${(f/L.length).toFixed(1)} a favor y ${(c/L.length).toFixed(1)} en contra.</p>`:''},r=rest(t,d);
+return`<p><b>${esc(t)}</b></p>`+line(all.slice(0,5),'Últimos 5')+line(all.filter(g=>(g.h===t)===home).slice(0,8),home?'Jugando de local':'Jugando de visitante')+(r<99?`<p>Días desde su último partido: ${r}</p>`:'')}
+$('list').onclick=async ev=>{const id=ev.target.dataset.id;if(!id)return;const g=games.find(x=>x.id===id),box=ev.target.nextElementSibling;
+if(box.innerHTML){box.innerHTML='';return}
+const vs=past(g.h,g.d).filter(x=>x.h===g.a||x.a===g.a);
+const base=simulate(g.h,g.a,...xg[id])+form(g.h,g.d,true)+form(g.a,g.d,false)+'<p><b>Enfrentamientos recientes</b></p>'+(vs.map(x=>`<p>${x.d.toLocaleDateString('es')}: ${esc(x.h)} ${x.x} - ${x.y} ${esc(x.a)}</p>`).join('')||'<p>Sin partidos entre ambos en los últimos 6 meses.</p>');
+box.innerHTML=base+'<p>Buscando bajas y alineaciones…</p>';
+let extra='';
+try{const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${$('lg').value}/summary?event=${id}`);if(!r.ok)throw 0;const j=await r.json();
+const inj=(j.injuries||[]).map(t=>`<p><b>${esc(t.team?.displayName||'')}</b>: ${(t.injuries||[]).map(i=>esc((i.athlete?.displayName||'')+' ('+(i.status||'')+')')).join(', ')||'sin bajas reportadas'}</p>`).join('');
+const line=(j.rosters||[]).map(t=>{const p=(t.roster||[]).filter(i=>i.starter).map(i=>esc(i.athlete?.displayName||''));return p.length?`<p><b>${esc(t.team?.displayName||'')}</b>: ${p.join(', ')}</p>`:''}).join('');
+extra='<p><b>Bajas y lesiones</b></p>'+(inj||'<p>La fuente no publica datos para este partido. No significa que no haya lesionados.</p>')+'<p><b>Alineaciones titulares</b></p>'+(line||'<p>Aún no publicadas. Suelen salir poco antes del partido.</p>')}
+catch(e){extra='<p>No se pudieron cargar bajas ni alineaciones.</p>'}
+box.innerHTML=base+extra};
 $('lg').onchange=$('up').onclick=load;$('ord').onchange=show;load();
 </script></body></html>
