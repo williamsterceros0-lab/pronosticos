@@ -9,11 +9,13 @@ article.alta{border:2px solid #0f9a5f}p{margin:5px 0}
 </style></head><body>
 <h1>Pronósticos de la IA</h1><p><a href="./">Ver análisis y simulador</a></p>
 <select id="dep"><option value="">Fútbol y NBA</option><option value="futbol">Solo fútbol</option><option value="nba">Solo NBA</option><option value="alta">Solo alta confianza</option></select>
+<select id="ord"><option value="f">Ordenar por fecha</option><option value="c">Primero los más probables</option></select>
 <p id="msg">Cargando…</p><div id="list"></div>
 <small>Las probabilidades no garantizan aciertos.</small>
 <script>
 const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');let P=[];
-function show(){const f=$('dep').value;$('list').innerHTML=P.filter(x=>!f||(f==='alta'?x.alta:x.dep===f)).sort((a,b)=>b.conf-a.conf).map(x=>`<article class="${x.alta?'alta':''}"><small>${esc(x.liga)}, ${esc(x.fecha)}</small><p>${esc(x.local)} vs ${esc(x.visita)}</p><p><b>${esc(x.pick)}: ${Math.round(x.conf*100)}%</b></p>${x.alta?'<p>⭐ Alta confianza</p>':''}${x.pl?`<p>Marcador esperado: ${x.pl} - ${x.pv} (total ${x.pl+x.pv})</p>`:''}${x.jugadores?.length?`<details><summary>Jugadores destacados (promedios)</summary>${x.jugadores.map(j=>`<p>${esc(j)}</p>`).join('')}</details>`:''}</article>`).join('')||'<p>No hay partidos en esta selección.</p>'}
+const clave=x=>{const[d,h='']=x.fecha.split(' '),[dia,mes]=d.split('/').map(Number),a=mes<new Date().getMonth()-5?1:0;return`${a}${String(mes).padStart(2,'0')}${String(dia).padStart(2,'0')}${h}`};
+function show(){const f=$('dep').value,porF=$('ord').value==='f';let ult='';$('list').innerHTML=P.filter(x=>!f||(f==='alta'?x.alta:x.dep===f)).sort((a,b)=>porF?clave(a).localeCompare(clave(b)):b.conf-a.conf).map(x=>{const d=x.fecha.split(' ')[0],t=porF&&d!==ult?`<h2>${esc(d)}</h2>`:'';ult=d;return t+`<article class="${x.alta?'alta':''}"><small>${esc(x.liga)}, ${esc(x.fecha)}</small><p>${esc(x.local)} vs ${esc(x.visita)}</p><p><b>${esc(x.pick)}: ${Math.round(x.conf*100)}%</b></p>${x.alta?'<p>⭐ Alta confianza</p>':''}${x.pl?`<p>Marcador esperado: ${x.pl} - ${x.pv} (total ${x.pl+x.pv})</p>`:''}${x.jugadores?.length?`<details><summary>Jugadores destacados (promedios)</summary>${x.jugadores.map(j=>`<p>${esc(j)}</p>`).join('')}</details>`:''}</article>`}).join('')||'<p>No hay partidos en esta selección.</p>'}
 fetch('predicciones.json?'+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{P=j.partidos;$('msg').textContent='Calculado el '+j.generado;show()}).catch(()=>$('msg').textContent='Falta subir el archivo predicciones.json a GitHub.');
-$('dep').onchange=show;
+$('dep').onchange=$('ord').onchange=show;
 </script></body></html>
